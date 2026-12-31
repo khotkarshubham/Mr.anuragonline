@@ -1,0 +1,9 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>mr.anuragonline</title>
+<link rel="stylesheet" href="/assets/app.css"></head><body>
+<aside><button id="logout">Sign out</button><button id="new">New chat</button><div id="chats"></div></aside>
+<main><header>mr.anuragonline <small> / your AI conversation coach</small></header><div id="log" role="log" aria-live="polite"></div><footer><div class="bar">
+<textarea id="text" rows="2" placeholder="Ask for a reply, or add a screenshot" aria-label="Message"></textarea>
+<button id="send">Send</button></div>
+<small>Only upload screenshots you have permission to share. Text may be stored and sent to NVIDIA.</small><input id="files" type="file" accept="image/png,image/jpeg,image/webp" multiple aria-label="Add screenshots"></footer></main>
+<section id="login" hidden><form id="loginform"><h1>mr.anuragonline</h1><small>Private access · 18+ only</small><label for="password">Access password</label><input id="password" name="password" type="password" required autocomplete="current-password"><button>Sign in</button><small id="loginerror" role="alert"></small></form></section><script src="/assets/app.js" defer></script></body></html>

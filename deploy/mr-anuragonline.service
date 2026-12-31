@@ -1,0 +1,25 @@
+[Unit]
+Description=mr.anuragonline AI assistant
+After=network-online.target
+Wants=network-online.target
+[Service]
+User=mranurag
+Group=mranurag
+WorkingDirectory=/opt/mr-anuragonline
+EnvironmentFile=/etc/mr-anuragonline.env
+ExecStart=/opt/mr-anuragonline/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --forwarded-allow-ips=127.0.0.1
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/mr-anuragonline/data
+UMask=0077
+[Install]
+WantedBy=multi-user.target

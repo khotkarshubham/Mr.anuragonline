@@ -1,0 +1,14 @@
+.env
+data/*.db
+__pycache__/
+.venv/
+data/*.db*
+.pytest_cache/
+
+.env.*
+!.env.example
+data/*
+!data/.gitkeep
+*.pem
+*.key
+*.sqlite*
