@@ -29,3 +29,22 @@ Use a dedicated EC2 instance with DNS pointing to its public IP and inbound TCP 
 The default is two short, copy-ready options in the user’s demonstrated texting style; advice is adapted to the situation and consent. The original concise texting playbook is in `knowledge/texting_playbook.md`. Do not add third-party books or private conversations to the public repository.
 
 Memory compacts older messages once eight are eligible or the configured character threshold is met, retaining recent unsummarized messages within a bounded window (24 by default when compaction fails). The summary distinguishes actual messages from drafts and retains relevant style, boundaries and confirmed facts. Summaries and retrieval are best-effort, not guaranteed recall; compaction may make additional NVIDIA API calls.
+
+## Curated knowledge base
+The `knowledge/guidance/` directory contains original, small topic-focused notes adapted from the themes of ten supplied PDFs, with no verbatim book passages or canned texting lines. See `docs/knowledge-sources.md` for scope and exclusions. The existing RAG indexer automatically processes the Markdown files when the application starts; the changed file digest triggers reindexing. Embeddings and relevant excerpts are processed by NVIDIA. Source PDFs were not committed.
+
+If you have permission to use additional full-text PDFs with this external processing workflow, place them only in the private instance's `knowledge/private/` directory (not the public Git repository) and restart. Git and Docker exclude these PDFs by default. No upload of the originals is required for the curated guidance. Reindexing uses provider credits and can be delayed by an unavailable API.
+
+For an existing native EC2 installation, pull the new code into the checkout, then copy just the curated guidance into the installed knowledge folder. Run from the checkout:
+```sh
+git pull --ff-only
+sudo install -d -m 755 /opt/mr-anuragonline/knowledge/guidance
+```
+
+Then sync the new notes and restart (preserves private PDFs, existing data and secrets):
+```sh
+sudo rsync -a knowledge/guidance/ /opt/mr-anuragonline/knowledge/guidance/
+sudo systemctl restart mr-anuragonline
+sudo journalctl -u mr-anuragonline -n 100 --no-pager
+```
+Check for the indexing success log: `indexed ... chunks from ... files`. If indexing fails, check the NVIDIA key, model availability and network access; the app can continue serving with the previous index.

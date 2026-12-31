@@ -14,3 +14,8 @@ data/*
 *.pem
 *.key
 *.sqlite*
+
+# Do not accidentally bundle private documents into published images.
+**/*.pdf
+**/*.PDF
+knowledge/private/

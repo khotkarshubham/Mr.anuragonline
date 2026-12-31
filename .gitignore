@@ -12,3 +12,8 @@ data/*
 *.pem
 *.key
 *.sqlite*
+
+# Do not publish private or third-party knowledge sources.
+*.pdf
+*.PDF
+knowledge/private/
