@@ -8,6 +8,7 @@ from app.config import get_settings
 @pytest.fixture
 def client(monkeypatch,tmp_path):
     for k,v in {'NVIDIA_API_KEY':'test','ACCESS_PASSWORD':'a-long-test-password','SESSION_SECRET':'x'*64,'DB_PATH':str(tmp_path/'test.db'),'PUBLIC_ORIGIN':'http://testserver'}.items(): monkeypatch.setenv(k,v)
+    monkeypatch.setenv("TONE_ANALYSIS_ENABLED", "false")  # routing covered in test_tone.py
     get_settings.cache_clear(); main.hits.clear(); monkeypatch.setattr(rag,'index',lambda:None)
     with TestClient(main.app) as c: yield c
     get_settings.cache_clear()

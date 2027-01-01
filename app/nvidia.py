@@ -23,19 +23,22 @@ def _post(url: str, body: dict, timeout=25, attempts=2) -> dict:
         if attempt+1<attempts: time.sleep(2 ** attempt)
     raise RuntimeError("NVIDIA API unavailable")
 
-def _body(model, messages, stream=False, temperature=None):
+def _body(model, messages, stream=False, temperature=None, max_tokens=None):
     s = get_settings()
-    return {"model": model, "messages": messages, "stream": stream, "max_tokens": s.max_tokens,
+    return {"model": model, "messages": messages, "stream": stream, "max_tokens": s.max_tokens if max_tokens is None else max_tokens,
             "temperature": s.temperature if temperature is None else temperature}
 
-def complete(messages: list, model: str | None = None) -> str:
+def complete(messages: list, model: str | None = None, *, max_tokens: int | None = None) -> str:
     s = get_settings()
-    for candidate in dict.fromkeys([model or s.chat_model, s.fallback_model]):
+    for candidate in dict.fromkeys([model or s.chat_model, s.chat_model, s.fallback_model]):
         if not candidate: continue
         try:
-            data=_post(f"{s.chat_url}/chat/completions", _body(candidate,messages,temperature=0.2), timeout=35, attempts=1)
-            text=(data["choices"][0]["message"].get("content") or "").strip()
-            if text: return text
+            data=_post(f"{s.chat_url}/chat/completions", _body(candidate,messages,temperature=0.2,max_tokens=max_tokens), timeout=75 if max_tokens else 35, attempts=1)
+            choice = data["choices"][0]
+            text = (choice["message"].get("content") or "").strip()
+            if text and choice.get("finish_reason") != "length":
+                log.info("Completion served by %s", candidate)
+                return text
         except Exception as e:
             log.warning("Completion model %s unavailable (%s)",candidate,type(e).__name__)
     raise RuntimeError("No completion model available")
@@ -48,7 +51,7 @@ def stream(messages: list):
         ended = False
         try:
             with client.stream("POST", f"{s.chat_url}/chat/completions", headers=_headers(),
-                               json=_body(model, messages, stream=True)) as r:
+                               json=_body(model, messages, stream=True), timeout=httpx.Timeout(90, connect=8)) as r:
                 r.raise_for_status()
                 for line in r.iter_lines():
                     if not line.startswith("data:"):
@@ -60,6 +63,8 @@ def stream(messages: list):
                     event = json.loads(payload)
                     if event.get("error"): raise ValueError("Provider stream error")
                     choices = event.get("choices") or []
+                    if choices and choices[0].get("finish_reason") == "length":
+                        raise ValueError("Provider output reached token limit")
                     if choices and choices[0].get("finish_reason"):
                         ended = True
                     text = choices[0].get("delta", {}).get("content") if choices else None
@@ -67,6 +72,7 @@ def stream(messages: list):
                         sent = True
                         yield text
             if sent and ended:
+                log.info("Reply served by %s", model)
                 return
             if sent:
                 raise ValueError("Provider stream ended prematurely")

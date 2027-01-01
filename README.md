@@ -70,3 +70,23 @@ Run this in a private terminal, save the new password securely, and sign in agai
 
 ### Large archive storage
 There is no fixed character limit or fixed number of saved imports. Actual capacity depends on EC2 disk space. Uploads are finalized atomically; unfinished staging files are cleaned on subsequent upload starts after 24 hours or on cancellation. JSON supports top-level arrays and objects with a messages array. Local SQLite FTS5 retrieval is used when available, with a keyword fallback otherwise. Keyword retrieval is not exhaustive recall. Existing short imports remain accessible. Increase `MAX_IMPORT_MB` only with sufficient disk capacity; your Nginx 33 MiB request limit does not need to change because requests are 1 MiB.
+
+### Context-aware tone coaching
+
+By default the coach makes a short evidence-focused assessment before drafting. It looks
+at the actual recipient's latest message and surrounding exchange, flags ambiguous tone,
+tracks an existing thread, separates draft suggestions from real messages, and matches
+the user's own language and texting style. The default response is brief guidance plus
+one copy-ready reply; use "only reply", "give options" or "analyze deeper" to change the
+format. The Copy reply control copies the draft without the coaching note.
+
+The two-stage workflow runs on demand with NVIDIA (no new local model or GPU).
+`ANALYSIS_MODEL` optionally selects a separate supported model; if blank, it uses
+`CHAT_MODEL`. A failed assessment falls back to single-pass drafting. Set
+`TONE_ANALYSIS_ENABLED=false` to use single-pass mode, or adjust
+`ANALYSIS_MAX_TOKENS` (default 4096). Two passes may increase latency and API use.
+Model identifiers remain configurable and must be available for your NVIDIA account.
+Tone is an interpretation, not a verified emotion or intention; incomplete or ambiguous
+exchanges may require a clarification. The coach uses bounded excerpts, not every archived
+message on every request. Newly added logic also checks the beginning of the latest upload
+for reverse-order exports. No private screenshots or transcripts are bundled.

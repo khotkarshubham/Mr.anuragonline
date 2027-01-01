@@ -178,3 +178,10 @@ def retrieve(cid, query):
                 where=" OR ".join("text LIKE ?" for _ in words)
                 hits=con.execute(f"SELECT text FROM import_segments WHERE chat_id=? AND ({where}) ORDER BY id DESC LIMIT 4",(cid,*["%"+w+"%" for w in words])).fetchall()
     return "".join(r["text"] for r in reversed(recent))[-PREVIEW_CHARS:], [r["text"] for r in hits]
+
+def first_excerpt(cid):
+    """Retain the start of the latest upload for exports sorted newest-first."""
+    with db.connect() as con:
+        row = con.execute("""SELECT text FROM import_segments WHERE chat_id=? AND seq=0
+            ORDER BY id DESC LIMIT 1""", (cid,)).fetchone()
+    return row["text"] if row else ""

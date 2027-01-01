@@ -82,3 +82,19 @@ def test_partial_stream_is_not_treated_as_completed(monkeypatch,tmp_path):
         assert next(chunks)=="partial"
         with pytest.raises(ValueError): next(chunks)
     finally:get_settings.cache_clear()
+
+def test_analysis_model_budget_and_primary_fallback(monkeypatch,tmp_path):
+    import json
+    setup(monkeypatch,tmp_path)
+    seen=[]
+    def handler(req):
+        body=json.loads(req.content)
+        seen.append((body["model"],body["max_tokens"]))
+        if body["model"]=="analysis":
+            return httpx.Response(503,request=req)
+        return httpx.Response(200,json={"choices":[{"message":{"content":"assessment"},"finish_reason":"stop"}]},request=req)
+    monkeypatch.setattr(nvidia,"client",httpx.Client(transport=httpx.MockTransport(handler)))
+    try:
+        assert nvidia.complete([{"role":"user","content":"Assess"}],"analysis",max_tokens=4096)=="assessment"
+        assert seen==[("analysis",4096),("primary",4096)]
+    finally:get_settings.cache_clear()

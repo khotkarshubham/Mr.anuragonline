@@ -7,6 +7,7 @@ from app.config import get_settings
 def memory(monkeypatch, tmp_path):
     monkeypatch.setenv("NVIDIA_API_KEY", "test")
     monkeypatch.setenv("DB_PATH", str(tmp_path / "memory.db"))
+    monkeypatch.setenv("TONE_ANALYSIS_ENABLED", "false")  # routing covered in test_tone.py
     get_settings.cache_clear()
     db.init()
     with db.connect() as con:

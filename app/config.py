@@ -20,8 +20,12 @@ class Settings(BaseSettings):
     fallback_model: str = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"
     embed_model: str = "nvidia/nemotron-3.5-embed-1b"
     rerank_model: str = "nvidia/nemotron-3.5-rerank-8b"
-    temperature: float = 0.7
-    max_tokens: int = 2048
+    temperature: float = 0.5
+    max_tokens: int = 4096
+    # Optional separate model; blank uses the configured primary chat model.
+    analysis_model: str = ""
+    tone_analysis_enabled: bool = True
+    analysis_max_tokens: int = 4096
     # memory and retrieval
     recent_messages: int = 12
     summarize_after_chars: int = 24000
