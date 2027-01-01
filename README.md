@@ -102,3 +102,18 @@ over saved preferences, and the coach can ask for clarification if evidence is m
 Settings are stored in the existing private SQLite database and deleted with their chat.
 Both the tone-assessment and drafting calls receive the configured context, so relevant
 details are sent to your NVIDIA provider. Do not enter sensitive information unnecessarily.
+
+### Overall relationship dynamics
+
+Use **Analyze overall chat** or ask "check", "overall dynamics", or "romantic potential".
+The app now distinguishes whole-history assessment from reply drafting. Both model passes
+receive excerpts spread across the imported histories (up to 16 file-order windows), not
+only the latest messages or keyword hits. Detailed requests also pull a few extra keyword cues for care, plans, banter and boundaries where SQLite FTS is available, and scan every stored segment
+locally for recognizable timestamped WhatsApp-style message headers; the structural
+results are cached per import and are deleted with the conversation. The report separates
+observable participation, tone and changes over time from uncertain interpretations,
+and flags inconsistent sender identities. Generic TXT/HTML/JSON still receive text
+samples even if timestamps are unsupported by the header parser. Exports can overlap
+or be reverse ordered; counts are not interest scores. The AI sees bounded excerpts,
+not the entire archive at once, so analysis can miss events between samples. Relevant
+excerpts are sent to NVIDIA; header scans run locally.
