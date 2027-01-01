@@ -90,3 +90,15 @@ Tone is an interpretation, not a verified emotion or intention; incomplete or am
 exchanges may require a clarification. The coach uses bounded excerpts, not every archived
 message on every request. Newly added logic also checks the beginning of the latest upload
 for reverse-order exports. No private screenshots or transcripts are bundled.
+
+### Digital wingman: saved coaching context
+
+Open **Coaching context** in the composer (or **Set coaching context** on an empty chat).
+Optionally set your sender label, the recipient's sender label, relationship stage, vibe,
+language, current goal, preferred response format, and relevant notes. Each named chat
+keeps its own settings; use Reset and Save context to clear them. Sender labels help
+interpret named chat exports. The current request and actual conversation take priority
+over saved preferences, and the coach can ask for clarification if evidence is missing.
+Settings are stored in the existing private SQLite database and deleted with their chat.
+Both the tone-assessment and drafting calls receive the configured context, so relevant
+details are sent to your NVIDIA provider. Do not enter sensitive information unnecessarily.

@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile, Query
 from fastapi.responses import FileResponse, StreamingResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from . import chat, db, rag, imports
+from . import chat, db, rag, imports, profile
 from .config import ROOT, get_settings
 
 log = logging.getLogger('api')
@@ -141,6 +141,18 @@ def rename(cid:str, title:str=Form(...), uid:str=Depends(owner)):
         result=con.execute('UPDATE chats SET title=?, custom_title=1 WHERE id=? AND owner=?',(title,cid,uid))
         if not result.rowcount: raise HTTPException(404,'Chat not found')
     return {'id':cid,'title':title}
+
+@app.get('/api/chats/{cid}/profile')
+def get_profile(cid:str,uid:str=Depends(owner)):
+    owned(cid,uid)
+    return profile.load(cid)
+
+@app.put('/api/chats/{cid}/profile')
+def put_profile(cid:str,value:profile.CoachingProfile,uid:str=Depends(owner)):
+    throttle('profile:'+uid,30)
+    if not profile.save(cid,uid,value):
+        raise HTTPException(404,'Chat not found')
+    return value
 
 def _stage():
     path=get_settings().db_path.parent / "import-staging"

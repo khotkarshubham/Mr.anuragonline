@@ -3,7 +3,7 @@
 <body>
 <div class="shell">
 <aside id="sidebar" aria-label="Conversation list">
-  <div class="brand"><div class="brandmark">a<span>.</span></div><div><strong>mr.anuragonline</strong><span>Private conversation coach</span></div></div>
+  <div class="brand"><div class="brandmark">a<span>.</span></div><div><strong>mr.anuragonline</strong><span>Digital wingman · private</span></div></div>
   <button id="new" class="primary" type="button"><span aria-hidden="true">＋</span> New chat</button>
   <label class="search"><span aria-hidden="true">⌕</span><input id="search" placeholder="Search conversations" aria-label="Search conversations"></label>
   <div class="section-title">Conversations</div>
@@ -11,7 +11,7 @@
   <div class="side-bottom"><div id="knowledge" class="knowledge"><span class="dot"></span><span>Knowledge status</span></div><button id="logout" class="quiet">Sign out</button></div>
 </aside>
 <main>
-  <header><button id="menu" class="icon mobile" aria-label="Show conversations">☰</button><div class="avatar">A</div><div class="heading"><h1 id="chatname">New conversation</h1><p>AI assistant · private chat</p></div><button id="rename" class="icon" aria-label="Rename chat" title="Rename chat">✎</button><button id="delete" class="icon danger" aria-label="Delete chat" title="Delete chat">×</button></header>
+  <header><button id="menu" class="icon mobile" aria-label="Show conversations">☰</button><div class="avatar">A</div><div class="heading"><h1 id="chatname">New conversation</h1><p>Digital wingman · private chat</p></div><button id="rename" class="icon" aria-label="Rename chat" title="Rename chat">✎</button><button id="delete" class="icon danger" aria-label="Delete chat" title="Delete chat">×</button></header>
   <div id="log" role="log" aria-live="polite" aria-label="Conversation"></div>
   <div id="notice" role="status" hidden></div>
   <footer>
@@ -21,14 +21,19 @@
       <textarea id="text" rows="1" placeholder="Type a message…" aria-label="Message"></textarea>
       <button id="send" class="send" aria-label="Send message">Send <span aria-hidden="true">➜</span></button>
     </div>
-    <div class="footrow"><button id="import" class="import" type="button">↥ Import chat file</button><span>TXT · JSON · HTML</span><span class="privacy">Share only content you have permission to use.</span></div>
+    <div class="footrow"><button id="profile" class="import" type="button">⚙ Coaching context</button><button id="import" class="import" type="button">↥ Import chat file</button><span>TXT · JSON · HTML</span><span class="privacy">Share only content you have permission to use.</span></div>
     <input type="file" id="files" accept="image/png,image/jpeg,image/webp" multiple hidden>
     <input type="file" id="importfile" accept=".txt,.json,.html,.htm" multiple hidden>
   </footer>
 </main>
 </div>
 <dialog id="transcriptDialog" class="transcript-dialog"><div class="transcript-head"><h2 id="transcriptTitle">Imported conversation</h2><button id="closeTranscript" class="icon" aria-label="Close transcript">×</button></div><pre id="transcriptText"></pre><div class="actions"><button id="moreTranscript" class="primary">Load next section</button></div></dialog>
+<dialog id="profileDialog" class="profile-dialog"><form id="profileForm">
+<div class="profile-head"><h2>Coaching context</h2><p>Optional settings for this conversation. Import chats or attach screenshots for the actual exchange.</p></div>
+<div class="profile-grid"><label>My name in exports<input name="me" maxlength="80" placeholder="Your sender label" autocomplete="off"></label><label>Their name in exports<input name="recipient" maxlength="80" placeholder="Recipient’s sender label" autocomplete="off"></label><label>Situation<select name="stage"><option value="unspecified">Unspecified</option><option value="new acquaintance">New acquaintance</option><option value="crush">Crush</option><option value="talking stage">Talking stage</option><option value="dating app">Dating app</option><option value="dating">Dating</option><option value="relationship">Relationship</option><option value="friendship">Friendship</option><option value="former relationship">Former relationship</option><option value="other">Other</option></select></label><label>My vibe<select name="style"><option value="match my messages">Match my messages</option><option value="casual">Casual</option><option value="playful">Playful</option><option value="witty">Witty</option><option value="confident">Confident</option><option value="calm">Calm</option><option value="warm">Warm</option><option value="romantic">Romantic</option><option value="direct">Direct</option></select></label><label>Language<select name="language"><option value="match my messages">Match my messages</option><option value="English">English</option><option value="Hindi">Hindi</option><option value="Hinglish">Hinglish</option><option value="Marathi">Marathi</option><option value="Marathi-English">Marathi-English</option><option value="other">Other</option></select></label><label>Goal<select name="goal"><option value="natural reply">Natural reply</option><option value="understand tone">Understand tone</option><option value="start a conversation">Start a conversation</option><option value="continue banter">Continue banter</option><option value="make plans">Make plans</option><option value="support">Support</option><option value="repair">Repair</option><option value="set a boundary">Set a boundary</option><option value="move on">Move on</option><option value="other">Other</option></select></label><label>Response format<select name="format"><option value="guidance + reply">Guidance + reply</option><option value="reply only">Reply only</option><option value="deeper analysis">Deeper analysis</option><option value="reply options">Reply options</option></select></label></div>
+<label>Anything else? <textarea name="notes" maxlength="2000" rows="3" placeholder="Context, boundaries, or your texting habits. Avoid sensitive details."></textarea></label>
+<p id="profileError" role="alert" hidden></p><div class="actions"><button type="button" id="clearProfile" class="quiet">Reset</button><button type="button" id="cancelProfile" class="quiet">Cancel</button><button type="submit" id="saveProfile" class="primary">Save context</button></div></form></dialog>
 <dialog id="nameDialog"><form id="nameform"><h2 id="dialogtitle">Name your chat</h2><label for="titleinput">Chat name</label><input id="titleinput" name="title" maxlength="80" placeholder="e.g. Weekend plans" required><div class="actions"><button type="button" id="cancelname" class="quiet">Cancel</button><button class="primary" type="submit">Save</button></div></form></dialog>
-<section id="login" hidden><form id="loginform"><div class="brandmark loginmark">a<span>.</span></div><h1>mr.anuragonline</h1><p>Your private AI conversation coach.</p><label for="password">Access password</label><input id="password" name="password" type="password" required autocomplete="current-password"><button class="primary">Sign in</button><small id="loginerror" role="alert"></small><small>Private access · 18+ only</small></form></section>
+<section id="login" hidden><form id="loginform"><div class="brandmark loginmark">a<span>.</span></div><h1>mr.anuragonline</h1><p>Your private digital wingman.</p><label for="password">Access password</label><input id="password" name="password" type="password" required autocomplete="current-password"><button class="primary">Sign in</button><small id="loginerror" role="alert"></small><small>Private access · 18+ only</small></form></section>
 <script src="/assets/app.js" defer></script>
 </body></html>

@@ -1,13 +1,13 @@
 "use strict";
 const $=id=>document.getElementById(id);
-let chats=[],cur=null,busy=false,images=[],newName=false,loadId=0,authenticated=false;
+let chats=[],cur=null,busy=false,images=[],newName=false,loadId=0,authenticated=false,profileChat=null;
 const log=$("log"), text=$("text");
 async function api(url,opt={}){const r=await fetch(url,opt);if(!r.ok){const e=await r.json().catch(()=>({}));if(r.status===401&&authenticated){authenticated=false;$("login").hidden=false}throw new Error(typeof e.detail==="string"?e.detail:"Request failed ("+r.status+")")}return r}
 function notice(msg=""){ $("notice").textContent=msg;$("notice").hidden=!msg; }
 function scroll(){log.scrollTop=log.scrollHeight}
 function message(role,value,importId){const d=document.createElement("article"),meta=document.createElement("div"),content=document.createElement("div");d.className="m "+(["user","assistant","import","error"].includes(role)?role:"assistant");meta.className="meta";meta.textContent=({user:"You",assistant:"mr.anuragonline",import:"Imported transcript",error:"Request issue"})[role]||"Assistant";content.className="content";content.textContent=value;d.append(meta,content);if(role==="assistant"||role==="import"){const copy=document.createElement("button");copy.className="copy";const replyText=()=>role==="assistant"?(content.textContent.match(/(?:^|\n)Reply:\s*\n?([\s\S]+)$/i)?.[1]?.trim()||content.textContent):content.textContent;const copyLabel=()=>importId?"Copy preview":role==="assistant"&&replyText()!==content.textContent?"Copy reply":"Copy";copy.textContent=copyLabel();copy.onclick=async()=>{try{await navigator.clipboard.writeText(replyText());copy.textContent="Copied";setTimeout(()=>copy.textContent=copyLabel(),1400)}catch{notice("Clipboard unavailable; select and copy the reply.")}};meta.append(copy)}if(importId){const view=document.createElement("button");view.className="copy";view.textContent="Read full chat";view.onclick=()=>showTranscript(cur,importId);meta.append(view)}log.append(d);scroll();return {d,content,meta}}
-function empty(){log.replaceChildren();const el=document.createElement("div");el.className="empty";const a=document.createElement("div");a.className="avatar";a.textContent="A";const h=document.createElement("h2");h.textContent="Start with a conversation";const p=document.createElement("p");p.textContent="Ask for a reply, attach screenshots, or import an existing chat to get context-aware suggestions.";const buttons=document.createElement("div");buttons.className="suggestions";["Help me reply naturally","Read the tone","Suggest a friendly opener"].forEach(value=>{const b=document.createElement("button");b.textContent=value;b.onclick=()=>{text.value=value;text.focus();fit()};buttons.append(b)});el.append(a,h,p,buttons);log.append(el)}
-function heading(){const chat=chats.find(x=>x.id===cur);$("chatname").textContent=chat?.title||"New conversation";$("rename").disabled=!cur||busy;$("delete").disabled=!cur||busy;$("new").disabled=busy;$("send").disabled=busy;$("attach").disabled=busy;$("import").disabled=busy}
+function empty(){log.replaceChildren();const el=document.createElement("div");el.className="empty";const a=document.createElement("div");a.className="avatar";a.textContent="A";const h=document.createElement("h2");h.textContent="Your digital wingman";const p=document.createElement("p");p.textContent="Tell me the situation, share your chat, or attach screenshots. I’ll read the tone and help you respond in your own voice.";const buttons=document.createElement("div");buttons.className="suggestions";["Help me reply naturally","Read the tone","Suggest a friendly opener","Help me make a plan"].forEach(value=>{const b=document.createElement("button");b.textContent=value;b.onclick=()=>{text.value=value;text.focus();fit()};buttons.append(b)});const context=document.createElement("button");context.textContent="Set coaching context";context.onclick=openProfile;buttons.prepend(context);el.append(a,h,p,buttons);log.append(el)}
+function heading(){const chat=chats.find(x=>x.id===cur);$("chatname").textContent=chat?.title||"New conversation";$("rename").disabled=!cur||busy;$("delete").disabled=!cur||busy;$("new").disabled=busy;$("send").disabled=busy;$("attach").disabled=busy;$("import").disabled=busy;$("profile").disabled=busy}
 function renderList(){const q=$("search").value.trim().toLowerCase();$("chats").replaceChildren();for(const c of chats.filter(x=>x.title.toLowerCase().includes(q))){const b=document.createElement("button");b.className="chatitem"+(c.id===cur?" active":"");b.setAttribute("role","listitem");const a=document.createElement("span");a.className="avatar";a.textContent=(Array.from(c.title)[0]||"A").toUpperCase();const label=document.createElement("span");label.className="label";label.textContent=c.title;b.append(a,label);b.onclick=()=>open(c.id);$("chats").append(b)}heading()}
 async function refresh(){chats=await(await api("/api/chats")).json();renderList()}
 async function open(id){if(busy)return;const seq=++loadId;cur=id;notice();renderList();$("sidebar").classList.remove("open");try{const items=await(await api("/api/chats/"+id+"/messages")).json();if(seq!==loadId)return;log.replaceChildren();if(!items.length)empty();else items.forEach(x=>message(x.role,x.content,x.import_id));scroll()}catch(e){notice(e.message)}}
@@ -20,6 +20,29 @@ $("rename").onclick=()=>{if(!cur||busy)return;newName=false;$("dialogtitle").tex
 $("cancelname").onclick=()=>$("nameDialog").close();
 $("nameform").onsubmit=async e=>{e.preventDefault();const name=$("titleinput").value.trim();if(!name)return;try{if(newName){cur=null;await ensureChat(name);log.replaceChildren();empty();$("sidebar").classList.remove("open")}else{const fd=new FormData();fd.append("title",name);await api("/api/chats/"+cur,{method:"PATCH",body:fd});await refresh()}$("nameDialog").close();notice()}catch(err){notice(err.message);$("nameDialog").close()}};
 $("delete").onclick=async()=>{if(!cur||busy||!confirm("Delete this conversation and its imported chats?"))return;try{await api("/api/chats/"+cur,{method:"DELETE"});cur=null;++loadId;empty();await refresh()}catch(e){notice(e.message)}};
+const profileForm=$("profileForm");
+function profileError(msg=""){$("profileError").textContent=msg;$("profileError").hidden=!msg}
+async function openProfile(){
+ if(busy)return;profileChat=cur;profileForm.reset();profileError();$("saveProfile").disabled=false;$("clearProfile").disabled=false;$("profileDialog").showModal();
+ if(!profileChat)return;
+ $("saveProfile").disabled=true;$("clearProfile").disabled=true;
+ try{const p=await(await api("/api/chats/"+profileChat+"/profile")).json();
+ if(!$("profileDialog").open||profileChat!==cur)return;
+ for(const [k,v] of Object.entries(p)){const input=profileForm.elements.namedItem(k);if(input)input.value=v}
+ }catch(e){profileError(e.message);$("saveProfile").disabled=true;return}
+ finally{$("clearProfile").disabled=false}
+ $("saveProfile").disabled=false;
+}
+$("profile").onclick=openProfile;
+$("cancelProfile").onclick=()=>$("profileDialog").close();
+$("clearProfile").onclick=()=>{profileForm.reset();profileError();$("saveProfile").disabled=false};
+profileForm.onsubmit=async e=>{
+ e.preventDefault();if(busy||profileChat!==cur)return;
+ const settings=Object.fromEntries(new FormData(profileForm));setBusy(true);$("saveProfile").disabled=true;profileError();
+ try{const id=await ensureChat();profileChat=id;await api("/api/chats/"+id+"/profile",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(settings)});$("profileDialog").close();notice("Coaching context saved for this conversation.")}
+ catch(err){profileError(err.message)}
+ finally{setBusy(false);$("saveProfile").disabled=false}
+};
 $("search").oninput=renderList;
 $("menu").onclick=()=>$("sidebar").classList.toggle("open");
 $("attach").onclick=()=>$("files").click();
