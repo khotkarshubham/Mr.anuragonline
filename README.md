@@ -48,3 +48,22 @@ sudo systemctl restart mr-anuragonline
 sudo journalctl -u mr-anuragonline -n 100 --no-pager
 ```
 Check for the indexing success log: `indexed ... chunks from ... files`. If indexing fails, check the NVIDIA key, model availability and network access; the app can continue serving with the previous index.
+
+## Messenger interface and chat imports
+Create a named conversation, rename it with the pencil button, search the conversation list, or import a chat export using the composer. Supported formats: UTF-8 TXT, JSON containing a message array (or an object with `messages`), and HTML/HTM. Generic HTML is converted to visible text without running scripts or loading remote images. JSON sender/date/content fields are preserved where supported; arbitrary proprietary export schemas and encrypted/ZIP exports are not supported. Each file is limited to 512 KB and 100,000 extracted characters. Import stores readable text in the selected SQLite chat. The model receives a bounded recent excerpt and relevant earlier passages, not the entire transcript on every turn. Use only conversations you have permission to share; relevant text may be sent to NVIDIA for replies.
+
+The web application now starts independently of background knowledge indexing. It stores text chunks first so local keyword retrieval works even when NVIDIA embeddings time out, then attempts semantic vectors in smaller batches. Chat completion and screenshot transcription try the configured fallback model when the primary fails; if both fail, the UI preserves the draft for retry. Live model availability must be checked on the deployment, and keyword search is not equivalent to semantic retrieval.
+
+### Upgrade an existing Amazon Linux installation
+From the original Git checkout, run:
+```sh
+git pull --ff-only
+sudo bash update.sh
+```
+This backs up the existing SQLite database and code into a root-only directory, copies updated application files without replacing credentials, certificates or private PDFs, restarts the service and checks local health. It is not a substitute for off-instance backups; inspect failures before attempting a manual restore. Do not rerun the first-install script.
+
+If the access password has been shared or exposed, rotate both the password and session signing secret immediately:
+```sh
+sudo bash deploy/rotate-access.sh
+```
+Run this in a private terminal, save the new password securely, and sign in again. Existing sessions are invalidated after service restart.

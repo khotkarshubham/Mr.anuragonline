@@ -1,9 +1,33 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>mr.anuragonline</title>
-<link rel="stylesheet" href="/assets/app.css"></head><body>
-<aside><button id="logout">Sign out</button><button id="new">New chat</button><div id="chats"></div></aside>
-<main><header>mr.anuragonline <small> / your AI conversation coach</small></header><div id="log" role="log" aria-live="polite"></div><footer><div class="bar">
-<textarea id="text" rows="2" placeholder="Ask for a reply, or add a screenshot" aria-label="Message"></textarea>
-<button id="send">Send</button></div>
-<small>Only upload screenshots you have permission to share. Text may be stored and sent to NVIDIA.</small><input id="files" type="file" accept="image/png,image/jpeg,image/webp" multiple aria-label="Add screenshots"></footer></main>
-<section id="login" hidden><form id="loginform"><h1>mr.anuragonline</h1><small>Private access · 18+ only</small><label for="password">Access password</label><input id="password" name="password" type="password" required autocomplete="current-password"><button>Sign in</button><small id="loginerror" role="alert"></small></form></section><script src="/assets/app.js" defer></script></body></html>
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>mr.anuragonline</title><link rel="icon" href="/assets/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/assets/app.css"></head>
+<body>
+<div class="shell">
+<aside id="sidebar" aria-label="Conversation list">
+  <div class="brand"><div class="brandmark">a<span>.</span></div><div><strong>mr.anuragonline</strong><span>Private conversation coach</span></div></div>
+  <button id="new" class="primary" type="button"><span aria-hidden="true">＋</span> New chat</button>
+  <label class="search"><span aria-hidden="true">⌕</span><input id="search" placeholder="Search conversations" aria-label="Search conversations"></label>
+  <div class="section-title">Conversations</div>
+  <div id="chats" role="list"></div>
+  <div class="side-bottom"><div id="knowledge" class="knowledge"><span class="dot"></span><span>Knowledge status</span></div><button id="logout" class="quiet">Sign out</button></div>
+</aside>
+<main>
+  <header><button id="menu" class="icon mobile" aria-label="Show conversations">☰</button><div class="avatar">A</div><div class="heading"><h1 id="chatname">New conversation</h1><p>AI assistant · private chat</p></div><button id="rename" class="icon" aria-label="Rename chat" title="Rename chat">✎</button><button id="delete" class="icon danger" aria-label="Delete chat" title="Delete chat">×</button></header>
+  <div id="log" role="log" aria-live="polite" aria-label="Conversation"></div>
+  <div id="notice" role="status" hidden></div>
+  <footer>
+    <div id="attachments" class="attachments" hidden></div>
+    <div class="composer">
+      <button id="attach" class="icon" title="Attach screenshots" aria-label="Attach screenshots">＋</button>
+      <textarea id="text" rows="1" placeholder="Type a message…" aria-label="Message"></textarea>
+      <button id="send" class="send" aria-label="Send message">Send <span aria-hidden="true">➜</span></button>
+    </div>
+    <div class="footrow"><button id="import" class="import" type="button">↥ Import chat file</button><span>TXT · JSON · HTML</span><span class="privacy">Share only content you have permission to use.</span></div>
+    <input type="file" id="files" accept="image/png,image/jpeg,image/webp" multiple hidden>
+    <input type="file" id="importfile" accept=".txt,.json,.html,.htm" hidden>
+  </footer>
+</main>
+</div>
+<dialog id="nameDialog"><form id="nameform"><h2 id="dialogtitle">Name your chat</h2><label for="titleinput">Chat name</label><input id="titleinput" name="title" maxlength="80" placeholder="e.g. Weekend plans" required><div class="actions"><button type="button" id="cancelname" class="quiet">Cancel</button><button class="primary" type="submit">Save</button></div></form></dialog>
+<section id="login" hidden><form id="loginform"><div class="brandmark loginmark">a<span>.</span></div><h1>mr.anuragonline</h1><p>Your private AI conversation coach.</p><label for="password">Access password</label><input id="password" name="password" type="password" required autocomplete="current-password"><button class="primary">Sign in</button><small id="loginerror" role="alert"></small><small>Private access · 18+ only</small></form></section>
+<script src="/assets/app.js" defer></script>
+</body></html>

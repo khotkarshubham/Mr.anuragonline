@@ -31,3 +31,5 @@ def init():
     with connect() as con:
         con.execute("PRAGMA journal_mode=WAL")
         con.executescript(SCHEMA)
+        if "custom_title" not in {r["name"] for r in con.execute("PRAGMA table_info(chats)")}:
+            con.execute("ALTER TABLE chats ADD COLUMN custom_title INTEGER NOT NULL DEFAULT 0")

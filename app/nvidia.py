@@ -5,22 +5,22 @@ import numpy as np
 from .config import get_settings
 
 log = logging.getLogger("nvidia")
-client = httpx.Client(timeout=httpx.Timeout(120, connect=10))
+client = httpx.Client(timeout=httpx.Timeout(45, connect=8))
 
 def _headers():
     return {"Authorization": f"Bearer {get_settings().nvidia_api_key}", "Accept": "application/json"}
 
-def _post(url: str, body: dict) -> dict:
-    for attempt in range(3):
+def _post(url: str, body: dict, timeout=25, attempts=2) -> dict:
+    for attempt in range(attempts):
         try:
-            r = client.post(url, headers=_headers(), json=body)
+            r = client.post(url, headers=_headers(), json=body, timeout=httpx.Timeout(timeout, connect=8))
             if r.status_code != 429 and r.status_code < 500:
                 r.raise_for_status()
                 return r.json()
             log.warning("retryable status %s from %s", r.status_code, url)
         except httpx.TransportError as e:
             log.warning("network error: %s", e)
-        time.sleep(2 ** attempt)
+        if attempt+1<attempts: time.sleep(2 ** attempt)
     raise RuntimeError("NVIDIA API unavailable")
 
 def _body(model, messages, stream=False, temperature=None):
@@ -30,40 +30,59 @@ def _body(model, messages, stream=False, temperature=None):
 
 def complete(messages: list, model: str | None = None) -> str:
     s = get_settings()
-    data = _post(f"{s.chat_url}/chat/completions",
-                 _body(model or s.chat_model, messages, temperature=0.2))
-    return (data["choices"][0]["message"].get("content") or "").strip()
+    for candidate in dict.fromkeys([model or s.chat_model, s.fallback_model]):
+        if not candidate: continue
+        try:
+            data=_post(f"{s.chat_url}/chat/completions", _body(candidate,messages,temperature=0.2), timeout=35, attempts=1)
+            text=(data["choices"][0]["message"].get("content") or "").strip()
+            if text: return text
+        except Exception as e:
+            log.warning("Completion model %s unavailable (%s)",candidate,type(e).__name__)
+    raise RuntimeError("No completion model available")
 
 def stream(messages: list):
     s = get_settings()
-    for model in (s.chat_model, s.fallback_model):
+    for model in dict.fromkeys([s.chat_model, s.fallback_model]):
+        if not model: continue
         sent = False
+        ended = False
         try:
             with client.stream("POST", f"{s.chat_url}/chat/completions", headers=_headers(),
                                json=_body(model, messages, stream=True)) as r:
                 r.raise_for_status()
                 for line in r.iter_lines():
-                    if not line.startswith("data: ") or line.endswith("[DONE]"):
+                    if not line.startswith("data:"):
                         continue
-                    choices = json.loads(line[6:]).get("choices") or []
+                    payload = line[5:].strip()
+                    if payload == "[DONE]":
+                        ended = True
+                        break
+                    event = json.loads(payload)
+                    if event.get("error"): raise ValueError("Provider stream error")
+                    choices = event.get("choices") or []
+                    if choices and choices[0].get("finish_reason"):
+                        ended = True
                     text = choices[0].get("delta", {}).get("content") if choices else None
                     if text:
                         sent = True
                         yield text
-            if sent:
+            if sent and ended:
                 return
-        except httpx.HTTPError as e:
-            log.error("model %s failed: %s", model, e)
+            if sent:
+                raise ValueError("Provider stream ended prematurely")
+        except (httpx.HTTPError, ValueError, KeyError, TypeError) as e:
+            log.warning("Model %s failed (%s)", model, type(e).__name__)
             if sent:
                 raise
     raise RuntimeError("No model returned a response")
 
 def embed(texts: list[str], input_type: str) -> list[np.ndarray]:
     s, out = get_settings(), []
-    for i in range(0, len(texts), 32):
+    for i in range(0, len(texts), 8):
         data = _post(f"{s.chat_url}/embeddings", {
-            "model": s.embed_model, "input": texts[i:i + 32], "input_type": input_type,
-            "encoding_format": "float", "truncate": "END"})
+            "model": s.embed_model, "input": texts[i:i + 8], "input_type": input_type,
+            "encoding_format": "float", "truncate": "END"}, timeout=12, attempts=1)
+        if len(data["data"]) != len(texts[i:i+8]): raise ValueError("Incomplete embedding response")
         for d in sorted(data["data"], key=lambda d: d["index"]):
             v = np.asarray(d["embedding"], dtype=np.float32)
             out.append(v / (np.linalg.norm(v) or 1))
@@ -73,5 +92,5 @@ def rerank(query: str, passages: list[str]) -> list[int]:
     s = get_settings()
     data = _post(f"{s.rerank_base}/{s.rerank_model}/reranking", {
         "model": s.rerank_model, "query": {"text": query[:4000]},
-        "passages": [{"text": p} for p in passages], "truncate": "END"})
+        "passages": [{"text": p} for p in passages], "truncate": "END"}, timeout=8, attempts=1)
     return [r["index"] for r in sorted(data["rankings"], key=lambda r: -r["logit"])]
