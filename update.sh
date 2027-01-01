@@ -6,7 +6,9 @@ SRC=$(cd -- "$(dirname -- "$0")" && pwd)
 DEST=/opt/mr-anuragonline
 [[ -f /etc/mr-anuragonline.env && -x $DEST/.venv/bin/python && -d $DEST/data && -f "$SRC/app/main.py" ]] || { echo 'Existing installation or source not found'; exit 1; }
 [[ "$SRC" != "$DEST" ]] || { echo 'Run from your Git checkout, not /opt'; exit 1; }
-BACKUP=$(mktemp -d /var/backups/mr-anuragonline.XXXXXX)
+BACKUP_ROOT=/var/backups/mr-anuragonline
+install -d -o root -g root -m 700 "$BACKUP_ROOT"
+BACKUP=$(mktemp -d "$BACKUP_ROOT/backup.XXXXXX")
 printf 'Backup location: %s\n' "$BACKUP"
 # Snapshot application data through SQLite's online backup API.
 "$DEST/.venv/bin/python" - "$DEST/data/app.db" "$BACKUP/app.db" <<'PY'
