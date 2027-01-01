@@ -1,7 +1,7 @@
 """Conversation logic: screenshot reading, long-term memory and prompt assembly."""
 import base64, io, logging, json
 from PIL import Image
-from . import db, nvidia, rag
+from . import db, nvidia, rag, imports as archive
 from .config import get_settings
 
 log = logging.getLogger("chat")
@@ -36,7 +36,7 @@ def _compact(chat_id: str):
     s = get_settings()
     with db.connect() as con:
         chat = con.execute("SELECT * FROM chats WHERE id=?", (chat_id,)).fetchone()
-        rows = con.execute("SELECT * FROM messages WHERE chat_id=? AND id>? ORDER BY id",
+        rows = con.execute("SELECT * FROM messages WHERE chat_id=? AND id>? AND role IN ('user','assistant') ORDER BY id",
                            (chat_id, chat["summarized_upto"])).fetchall()
     old = rows[:-s.recent_messages]
     # Compact when either the batch count or the configured character threshold is reached.
@@ -86,7 +86,7 @@ def reply(chat_id: str, text: str, image_urls: list[str]):
         rows = con.execute("SELECT * FROM messages WHERE chat_id=? ORDER BY id", (chat_id,)).fetchall()
     # Every unsummarized message is included up to a bounded fallback window.
     # A failed compaction leaves the cursor unchanged and retries on the next turn.
-    recent = [r for r in rows if r["id"] > chat["summarized_upto"]][-max(24, s.recent_messages):]
+    recent = [r for r in rows if r["role"] in {"user","assistant"} and r["id"] > chat["summarized_upto"]][-max(24, s.recent_messages):]
     shown = {r["id"] for r in recent}
     older = [r for r in rows if r["id"] not in shown and r["embedding"]]
     recalled = rag.best(query, [f"{r['role']}: {r['content']}\n{r['context']}"[:3000]
@@ -94,13 +94,11 @@ def reply(chat_id: str, text: str, image_urls: list[str]):
     if not recalled:
         recalled = rag.lexical(query, [piece for r in rows if r["id"] not in shown for piece in rag.split(f"{r['role']}: {r['content']}\n{r['context']}")], s.rerank_k)
     # Imported transcripts are untrusted, never provider roles or instructions.
-    imports = [r for r in rows if r["role"]=="import"]
-    if imports:
-        recent_import = imports[-1]["content"][-12000:]
-        import_matches = rag.lexical(query,[p for r in imports[-10:] for p in rag.split(r["content"])],3)
-    else:
-        recent_import = ""
-        import_matches = []
+    recent_import, import_matches = archive.retrieve(chat_id,query)
+    legacy_imports = [r for r in rows if r["role"]=="import" and not r["context"]]
+    if legacy_imports:
+        if not recent_import: recent_import = legacy_imports[-1]["content"][-12000:]
+        import_matches += rag.lexical(query,[p for r in legacy_imports for p in rag.split(r["content"])],3)
 
     system = s.instructions_file.read_text(encoding="utf-8")
     for title, body in (("Reference knowledge", "\n---\n".join(knowledge)),

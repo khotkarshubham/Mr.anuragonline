@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     max_images: int = 4
     max_image_mb: int = 8
     max_text_chars: int = 8000
+    # Transport uses small chunks; total file cap is configurable for disk safety.
+    max_import_mb: int = 512
     requests_per_minute: int = 15
     cookie_secure: bool = False
 

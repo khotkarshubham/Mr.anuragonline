@@ -86,3 +86,98 @@ def test_failed_provider_does_not_save_fake_reply(client,monkeypatch):
     response=client.post(f"/api/chats/{cid}/messages",data={"text":"hello"},headers=ORIGIN)
     assert "AI reply unavailable" in response.text
     assert client.get(f"/api/chats/{cid}/messages").json()==[]
+
+def send_large(client,cid,name,raw):
+    base=f"/api/chats/{cid}/uploads"
+    response=client.post(base,data={"filename":name,"size":len(raw)},headers=ORIGIN)
+    assert response.status_code==200,response.text
+    config=response.json()
+    uid=config["id"]
+    for offset in range(0,len(raw),config["chunk_bytes"]):
+        part=raw[offset:offset+config["chunk_bytes"]]
+        r=client.post(f"{base}/{uid}/chunk",data={"offset":offset},files={"file":("part",part)},headers=ORIGIN)
+        assert r.status_code==200,r.text
+        assert r.json()["received"]==offset+len(part)
+    response=client.post(f"{base}/{uid}/finish",headers=ORIGIN)
+    assert response.status_code==200,response.text
+    return response.json()
+
+def test_multi_megabyte_archive_integrity_and_retrieval(client,monkeypatch):
+    login(client)
+    cid=client.post("/api/chats",data={"title":"Large chat"},headers=ORIGIN).json()["id"]
+    # Deliberately much larger than both the old 100k-character and 512 KiB limits.
+    source="ME: ultramarinepineapple earlier message\n"+("THEM: नमस्ते 😊\nME: hello friend\n"*75000)+"THEM: final conversation message"
+    raw=source.encode()
+    assert len(raw)>2*1024**2
+    result=send_large(client,cid,"long-export.txt",raw)
+    assert result["characters"]==len(source)
+    with db.connect() as con:
+        stored="".join(r[0] for r in con.execute("SELECT text FROM import_segments WHERE import_id=? ORDER BY seq",(result["import_id"],)))
+    assert stored==source
+    history=client.get(f"/api/chats/{cid}/messages").json()
+    assert len(history)==1 and len(history[0]["content"])<13000
+    assert history[0]["import_id"]==result["import_id"]
+    page=client.get(f"/api/chats/{cid}/imports/{result['import_id']}/segments").json()
+    assert "ultramarinepineapple" in page["parts"][0]["text"] and page["next"] is not None
+    last,matched=imports.retrieve(cid,"ultramarinepineapple")
+    assert "final conversation message" in last and "ultramarinepineapple" in "".join(matched)
+    seen=[]
+    def stream(messages):
+        seen.extend(messages)
+        yield "Response"
+    monkeypatch.setattr(nvidia,"stream",stream)
+    assert client.post(f"/api/chats/{cid}/messages",data={"text":"What was ultramarinepineapple?"},headers=ORIGIN).text=="Response"
+    assert "ultramarinepineapple earlier message" in seen[0]["content"]
+    assert any("final conversation message" in m["content"] for m in seen)
+    assert sum(len(m["content"]) for m in seen)<60000
+    assert client.delete(f"/api/chats/{cid}",headers=ORIGIN).status_code==204
+    with db.connect() as con:
+        assert con.execute("SELECT count(*) FROM import_segments WHERE chat_id=?",(cid,)).fetchone()[0]==0
+    assert imports.retrieve(cid,"ultramarinepineapple")==("",[])
+
+@pytest.mark.parametrize("name,raw,needle",[
+    ("big.json",json.dumps({"messages":[{"sender_name":"Friend","content":"uniquejsonstart"}]+[{"sender_name":"ME","content":"हिंदी "+("x"*400)}]*4000+[{"sender_name":"Friend","content":"uniquejsonend"}]},ensure_ascii=False).encode(),"uniquejsonstart"),
+    ("big.html",b"","uniquehtmlstart"),
+])
+def test_large_export_formats(client,name,raw,needle):
+    if name.endswith(".html"):
+        raw=("<p>uniquehtmlstart</p>"+"<div>chat 😊 "+("x"*600)+"</div>"+"<script>do_not_execute</script>").encode()*1900
+        needle="uniquehtmlstart"
+    login(client)
+    cid=client.post("/api/chats",headers=ORIGIN).json()["id"]
+    result=send_large(client,cid,name,raw)
+    assert result["characters"]>100000
+    _,found=imports.retrieve(cid,needle)
+    assert needle in "".join(found)
+    assert "do_not_execute" not in "".join(found)
+
+def test_upload_retries_offsets_and_scope(client):
+    login(client)
+    cid=client.post("/api/chats",headers=ORIGIN).json()["id"]
+    other=client.post("/api/chats",headers=ORIGIN).json()["id"]
+    base=f"/api/chats/{cid}/uploads"
+    uid=client.post(base,data={"filename":"chat.txt","size":6},headers=ORIGIN).json()["id"]
+    endpoint=f"{base}/{uid}"
+    assert client.post(endpoint+"/finish",headers=ORIGIN).status_code==409
+    for _ in range(2):
+        assert client.post(endpoint+"/chunk",data={"offset":0},files={"file":("part",b"abc")},headers=ORIGIN).json()["received"]==3
+    assert client.post(endpoint+"/chunk",data={"offset":1},files={"file":("part",b"x")},headers=ORIGIN).status_code==409
+    assert client.post(f"/api/chats/{other}/uploads/{uid}/chunk",data={"offset":3},files={"file":("part",b"def")},headers=ORIGIN).status_code==404
+    assert client.post(endpoint+"/chunk",data={"offset":3},files={"file":("part",b"def")},headers=ORIGIN).json()["received"]==6
+    a=client.post(endpoint+"/finish",headers=ORIGIN).json()
+    b=client.post(endpoint+"/finish",headers=ORIGIN).json()
+    assert a==b and a["characters"]==6
+    assert len(client.get(f"/api/chats/{cid}/messages").json())==1
+    assert client.get(f"/api/chats/{other}/imports/{uid}/segments").status_code==404
+
+def test_several_archives_and_cancel(client):
+    login(client)
+    cid=client.post("/api/chats",headers=ORIGIN).json()["id"]
+    for i in range(3):
+        send_large(client,cid,f"part{i}.txt",f"messageuniquepart{i}".encode())
+    latest, hits=imports.retrieve(cid,"messageuniquepart0")
+    assert "messageuniquepart2" in latest and "messageuniquepart0" in "".join(hits)
+    base=f"/api/chats/{cid}/uploads"
+    uid=client.post(base,data={"filename":"cancel.txt","size":12},headers=ORIGIN).json()["id"]
+    assert client.delete(base+"/"+uid,headers=ORIGIN).status_code==204
+    assert not (get_settings().db_path.parent/"import-staging"/(uid+".part")).exists()

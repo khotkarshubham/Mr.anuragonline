@@ -23,10 +23,11 @@
     </div>
     <div class="footrow"><button id="import" class="import" type="button">↥ Import chat file</button><span>TXT · JSON · HTML</span><span class="privacy">Share only content you have permission to use.</span></div>
     <input type="file" id="files" accept="image/png,image/jpeg,image/webp" multiple hidden>
-    <input type="file" id="importfile" accept=".txt,.json,.html,.htm" hidden>
+    <input type="file" id="importfile" accept=".txt,.json,.html,.htm" multiple hidden>
   </footer>
 </main>
 </div>
+<dialog id="transcriptDialog" class="transcript-dialog"><div class="transcript-head"><h2 id="transcriptTitle">Imported conversation</h2><button id="closeTranscript" class="icon" aria-label="Close transcript">×</button></div><pre id="transcriptText"></pre><div class="actions"><button id="moreTranscript" class="primary">Load next section</button></div></dialog>
 <dialog id="nameDialog"><form id="nameform"><h2 id="dialogtitle">Name your chat</h2><label for="titleinput">Chat name</label><input id="titleinput" name="title" maxlength="80" placeholder="e.g. Weekend plans" required><div class="actions"><button type="button" id="cancelname" class="quiet">Cancel</button><button class="primary" type="submit">Save</button></div></form></dialog>
 <section id="login" hidden><form id="loginform"><div class="brandmark loginmark">a<span>.</span></div><h1>mr.anuragonline</h1><p>Your private AI conversation coach.</p><label for="password">Access password</label><input id="password" name="password" type="password" required autocomplete="current-password"><button class="primary">Sign in</button><small id="loginerror" role="alert"></small><small>Private access · 18+ only</small></form></section>
 <script src="/assets/app.js" defer></script>

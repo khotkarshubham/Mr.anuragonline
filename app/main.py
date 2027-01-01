@@ -1,7 +1,7 @@
-import logging, time, uuid, secrets, threading, hmac, hashlib
+import logging, time, uuid, secrets, threading, hmac, hashlib, shutil
 from collections import OrderedDict, deque
 from contextlib import asynccontextmanager
-from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile, Query
 from fastapi.responses import FileResponse, StreamingResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from . import chat, db, rag, imports
@@ -11,6 +11,7 @@ log = logging.getLogger('api')
 hits = OrderedDict()
 lock = threading.Lock()
 active = set()
+upload_guard = threading.Lock()
 
 @asynccontextmanager
 async def lifespan(_):
@@ -141,34 +142,145 @@ def rename(cid:str, title:str=Form(...), uid:str=Depends(owner)):
         if not result.rowcount: raise HTTPException(404,'Chat not found')
     return {'id':cid,'title':title}
 
+def _stage():
+    path=get_settings().db_path.parent / "import-staging"
+    path.mkdir(mode=0o700,exist_ok=True)
+    return path
+
+def _cleanup_uploads():
+    folder=_stage()
+    with db.connect() as con:
+        con.execute("DELETE FROM import_uploads WHERE touched<?",(time.time()-86400,))
+        live={r["id"] for r in con.execute("SELECT id FROM import_uploads")}
+    for path in folder.glob("*.part"):
+        if path.stem not in live:
+            path.unlink(missing_ok=True)
+
+def _upload(cid, upload_id, uid):
+    owned(cid,uid)
+    with db.connect() as con:
+        row=con.execute("SELECT * FROM import_uploads WHERE id=? AND chat_id=?",(upload_id,cid)).fetchone()
+    if not row: raise HTTPException(404,"Upload not found or expired")
+    return row
+
+def _finish_export(cid,name,file,import_id,uid):
+    with lock:
+        if cid in active or len(active)>=2: raise HTTPException(409,"Another operation is in progress")
+        owned(cid,uid)
+        active.add(cid)
+    try:
+        return imports.store_export(cid,name,file,import_id)
+    except ValueError as e:
+        raise HTTPException(400,str(e)) from None
+    finally:
+        with lock: active.discard(cid)
+
 @app.post('/api/chats/{cid}/imports')
 def import_chat(cid:str, file:UploadFile=File(...), uid:str=Depends(owner)):
     owned(cid,uid)
-    throttle('import:'+uid,10)
-    raw=file.file.read(imports.MAX_BYTES+1)
-    if len(raw)>imports.MAX_BYTES: raise HTTPException(413,'Chat export exceeds 512 KB')
-    try: transcript=imports.parse_export(file.filename or '',raw)
+    throttle('import:'+uid,15)
+    file.file.seek(0,2)
+    size=file.file.tell()
+    file.file.seek(0)
+    if size>imports.MAX_BYTES: raise HTTPException(413,'Use the chunked import endpoint for large files')
+    return _finish_export(cid,file.filename or '',file.file,uuid.uuid4().hex,uid)
+
+@app.post('/api/chats/{cid}/uploads')
+def upload_start(cid:str, filename:str=Form(...), size:int=Form(...), uid:str=Depends(owner)):
+    owned(cid,uid)
+    throttle('import:'+uid,15)
+    try: name=imports.filename_for(filename)
     except ValueError as e: raise HTTPException(400,str(e)) from None
-    name=(file.filename or 'chat').replace('\\','/').split('/')[-1][:100]
-    with lock:
-        if cid in active: raise HTTPException(409,'Reply in progress')
-        owned(cid,uid)
+    limit=get_settings().max_import_mb*1024**2
+    if size<=0: raise HTTPException(400,'Select a nonempty chat export')
+    if size>limit: raise HTTPException(413,f'File exceeds the server storage safety limit ({get_settings().max_import_mb} MB). Administrator can raise MAX_IMPORT_MB.')
+    with upload_guard:
+        _cleanup_uploads()
         with db.connect() as con:
-            con.execute("INSERT INTO messages(chat_id,role,content,context) VALUES(?, 'import', ?, '')",(cid,f'Imported chat: {name}\n\n{transcript}'))
-            con.execute("UPDATE chats SET updated=CURRENT_TIMESTAMP WHERE id=?",(cid,))
-    return {'characters':len(transcript),'filename':name}
+            reserved,n=con.execute("SELECT coalesce(sum(size),0),count(*) FROM import_uploads").fetchone()
+            if n>=4: raise HTTPException(429,'Too many unfinished uploads. Cancel one or try later.')
+            if shutil.disk_usage(_stage()).free<(reserved+size)*3+64*1024**2:
+                raise HTTPException(507,'Not enough free disk space for import. Increase EC2 storage.')
+            upload_id=uuid.uuid4().hex
+            con.execute("INSERT INTO import_uploads VALUES(?,?,?,?,?)",(upload_id,cid,name,size,time.time()))
+        (_stage()/f"{upload_id}.part").touch(mode=0o600)
+    return {"id":upload_id,"chunk_bytes":imports.CHUNK_BYTES}
+
+@app.post('/api/chats/{cid}/uploads/{upload_id}/chunk')
+def upload_chunk(cid:str,upload_id:str,offset:int=Form(...),file:UploadFile=File(...),uid:str=Depends(owner)):
+    raw=file.file.read(imports.CHUNK_BYTES+1)
+    if not raw or len(raw)>imports.CHUNK_BYTES: raise HTTPException(413,'Invalid upload chunk size')
+    with upload_guard:
+        row=_upload(cid,upload_id,uid)
+        path=_stage()/f"{row['id']}.part"
+        if not path.exists(): raise HTTPException(409,'Upload interrupted; start again')
+        current=path.stat().st_size
+        if offset<0 or offset+len(raw)>row["size"]: raise HTTPException(400,'Invalid chunk offset')
+        with path.open('r+b') as target:
+            if offset<current and offset+len(raw)<=current:
+                target.seek(offset)
+                if target.read(len(raw))!=raw: raise HTTPException(409,'Chunk does not match uploaded bytes')
+            elif offset==current:
+                if shutil.disk_usage(path.parent).free<len(raw)+32*1024**2:
+                    raise HTTPException(507,'Server disk is full')
+                target.seek(current)
+                try: target.write(raw); target.flush()
+                except OSError:
+                    target.truncate(current)
+                    raise HTTPException(507,'Upload storage unavailable') from None
+                current+=len(raw)
+            else: raise HTTPException(409,'Unexpected upload offset')
+        with db.connect() as con: con.execute("UPDATE import_uploads SET touched=? WHERE id=?",(time.time(),upload_id))
+    return {"received":current}
+
+@app.post('/api/chats/{cid}/uploads/{upload_id}/finish')
+def upload_finish(cid:str,upload_id:str,uid:str=Depends(owner)):
+    owned(cid,uid)
+    with upload_guard:
+        with db.connect() as con:
+            final=con.execute("SELECT id AS import_id,filename,characters,segments FROM chat_imports WHERE id=? AND chat_id=?",(upload_id,cid)).fetchone()
+        if final: return dict(final)
+        row=_upload(cid,upload_id,uid)
+        path=_stage()/f"{row['id']}.part"
+        if not path.exists() or path.stat().st_size!=row["size"]: raise HTTPException(409,'Upload is not complete')
+        with path.open('rb') as file:
+            result=_finish_export(cid,row["filename"],file,upload_id,uid)
+        with db.connect() as con: con.execute("DELETE FROM import_uploads WHERE id=?",(upload_id,))
+        path.unlink(missing_ok=True)
+        return result
+
+@app.delete('/api/chats/{cid}/uploads/{upload_id}',status_code=204)
+def upload_cancel(cid:str,upload_id:str,uid:str=Depends(owner)):
+    with upload_guard:
+        row=_upload(cid,upload_id,uid)
+        with db.connect() as con: con.execute("DELETE FROM import_uploads WHERE id=?",(upload_id,))
+        (_stage()/f"{row['id']}.part").unlink(missing_ok=True)
+    return Response(status_code=204)
+
+@app.get('/api/chats/{cid}/imports/{import_id}/segments')
+def read_import(cid:str,import_id:str,after:int=Query(-1,ge=-1),uid:str=Depends(owner)):
+    owned(cid,uid)
+    with db.connect() as con:
+        info=con.execute("SELECT filename,characters,segments FROM chat_imports WHERE id=? AND chat_id=?",(import_id,cid)).fetchone()
+        if not info: raise HTTPException(404,'Import not found')
+        rows=con.execute("SELECT seq,text FROM import_segments WHERE import_id=? AND chat_id=? AND seq>? ORDER BY seq LIMIT 8",(import_id,cid,after)).fetchall()
+    return {**dict(info),"parts":[dict(r) for r in rows],"next":rows[-1]["seq"] if rows and rows[-1]["seq"]+1<info["segments"] else None}
 
 @app.get('/api/chats/{cid}/messages')
 def history(cid:str,uid:str=Depends(owner)):
     owned(cid,uid)
-    with db.connect() as con: return [dict(r) for r in con.execute('SELECT role,content FROM messages WHERE chat_id=? ORDER BY id',(cid,))]
+    with db.connect() as con:
+        rows=con.execute('SELECT role,content,context FROM messages WHERE chat_id=? ORDER BY id',(cid,)).fetchall()
+    return [{"role":r["role"],"content":r["content"],**({"import_id":r["context"]} if r["role"]=="import" and r["context"] else {})} for r in rows]
 
 @app.delete('/api/chats/{cid}',status_code=204)
 def delete_chat(cid:str,uid:str=Depends(owner)):
-    with lock:
-        if cid in active: raise HTTPException(409,'Reply in progress')
-        owned(cid,uid)
-        with db.connect() as con: con.execute('DELETE FROM chats WHERE id=?',(cid,))
+    with upload_guard:
+        with lock:
+            if cid in active: raise HTTPException(409,'Reply in progress')
+            owned(cid,uid)
+            with db.connect() as con: con.execute('DELETE FROM chats WHERE id=?',(cid,))
+        _cleanup_uploads()
     return Response(status_code=204)
 
 @app.post('/api/chats/{cid}/messages')
